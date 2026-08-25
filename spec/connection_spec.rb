@@ -1,6 +1,8 @@
 # -*- encoding: utf-8 -*-
 
 require 'spec_helper'
+require 'tempfile'
+require 'openssl'
 
 describe Stomp::Connection do
 
@@ -472,3 +474,31 @@ describe Stomp::Connection do
 
 end
 
+
+describe "#open_ssl_socket" do
+  before(:each) do
+    # Build a bare Connection without running through #initialize, since all
+    # we need here is the ts_files file check inside open_ssl_socket.
+    @connection = Stomp::Connection.allocate
+    @connection.instance_variable_set(:@host, "localhost")
+    @connection.instance_variable_set(:@port, 61616)
+    @connection.instance_variable_set(:@connect_timeout, 0)
+    @connection.instance_variable_set(:@sslctx_newparm, nil)
+    @connection.instance_variable_set(:@ssl_post_conn_check, true)
+    @connection.instance_variable_set(:@jruby, false)
+  end
+
+  it "checks an existing truststore file without raising NoMethodError" do
+    ts = Tempfile.new("stomp_truststore")
+    begin
+      @connection.instance_variable_set(:@ssl, Stomp::SSLParams.new(:ts_files => ts.path))
+      # Ruby no longer has File.exists?, so the ts_files check used to blow
+      # up with NoMethodError before ever getting a chance to validate the
+      # truststore. It should now get far enough to fail on the truststore
+      # content instead.
+      expect { @connection.send(:open_ssl_socket) }.to raise_error(OpenSSL::X509::StoreError)
+    ensure
+      ts.close!
+    end
+  end
+end
